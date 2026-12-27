@@ -6,7 +6,7 @@ usage: build_data.py RAW_DIR OUT_DIR
 World frame: UTM 36N metres, re-centred on (CX, CY). x = east, z = south, y = up.
 The region is 81.92 x 163.84 km, cut in 8 x 16 tiles of 10.24 km ("L2" tiles).
 """
-import io, sys, os, json, zlib, struct, collections
+import sys, os, json, base64, zlib, struct, collections
 import concurrent.futures as cf
 import numpy as np, shapely
 import pyarrow.parquet as pq
@@ -105,13 +105,7 @@ def imagery(sea20, cov20):
     with cf.ThreadPoolExecutor(4) as ex: list(ex.map(strip, range(NY)))
     return out, water
 
-def webp(a, q): b = io.BytesIO(); Image.fromarray(a).save(b, 'WEBP', quality=q, method=5); return b.getvalue()
-def save(a, p, q):
-    b = webp(a, q)
-    if isinstance(p, tuple): PHOTO[p] = b                 # travels inside the tile's own .bin
-    else: open(p, 'wb').write(b)
-    return len(b)
-PHOTO = {}
+def save(a, p, q): Image.fromarray(a).save(p, 'WEBP', quality=q, method=5); return os.path.getsize(p)
 
 # ---------------------------------------------------------------- packing helpers
 class Pack:
@@ -122,7 +116,7 @@ class Pack:
         a = np.ascontiguousarray(a).astype('<u2' if a.dtype.kind == 'u' else '<i2'); return s.add(a.view('u1').reshape(-1, 2).T)
     def write(s, p):
         raw = struct.pack('<I', len(s.b)) + b''.join(struct.pack('<I', len(x)) for x in s.b); raw += b'\0' * (-len(raw) % 4) + b''.join(x + b'\0' * (-len(x) % 4) for x in s.b)
-        z = zlib.compress(raw, 9); open(p, 'wb').write(z); return len(z)
+        z = base64.b64encode(zlib.compress(raw, 9)); open(p, 'wb').write(b'{"z":"' + z + b'"}'); return len(z)   # JSON: every web host serves it, raw binary types are often refused
 def deltas(coords, first):
     d = np.diff(coords, axis=0, prepend=0); d[first] = coords[first]; return d
 
@@ -147,7 +141,7 @@ def main():
     # ---- imagery pyramid
     jobs = []
     for j in range(NY):
-        for i in range(NX): jobs.append((img[j * 1024:j * 1024 + 1024, i * 1024:i * 1024 + 1024], (i, j), 70))
+        for i in range(NX): jobs.append((img[j * 1024:j * 1024 + 1024, i * 1024:i * 1024 + 1024], f'{OUT}/t/{i}_{j}.webp', 70))
     den = cov[:-1, :-1].reshape(NY * 128, 4, NX * 128, 4).mean((1, 3)); den = np.clip(nd.gaussian_filter(den, .7) * 3.2, 0, 1) ** .7
     jobs.append(((den * 255).astype('u1'), f'{OUT}/img/lights.webp', 80))
     half = (img.reshape(NY * 512, 2, NX * 512, 2, 3).mean((1, 3)) + .5).astype('u1')
@@ -165,7 +159,7 @@ def main():
     sz = list(ex.map(lambda a: save(*a), jobs)); print('imagery MB', sum(sz) / 1e6, flush=True)
     # ---- heights
     q = np.round((h20[::2, ::2] + 500) * 20).clip(0, 65535).astype('i4')                 # 40 m posts, 5 cm units
-    Pack().planes(np.diff(q[::4, ::4], axis=1, prepend=0).astype('i2')).planes(np.diff(np.round((fd[::2, ::2] + 500) * 20).clip(0, 65535).astype('i4'), axis=1, prepend=0).astype('i2')).write(f'{OUT}/heights.bin')
+    Pack().planes(np.diff(q[::4, ::4], axis=1, prepend=0).astype('i2')).planes(np.diff(np.round((fd[::2, ::2] + 500) * 20).clip(0, 65535).astype('i4'), axis=1, prepend=0).astype('i2')).write(f'{OUT}/heights.json')
     # ---- building attributes
     cls = np.array([str(c) for c in t['class'].to_pylist()]); sub = np.array([str(c) for c in t['subtype'].to_pylist()])
     nf = np.load(f'{RAW}/heights.npz')['floors']
@@ -206,7 +200,7 @@ def main():
     gy = nd.map_coordinates(h20, [(oz + NY * T / 2) / 20, (ox + NX * T / 2) / 20], order=1)
     p = Pack().add(np.c_[ox, oz].astype('<i4')); p.planes(np.round((gy + 500) * 10).astype('u2')).planes(np.round([r[1] * 10 for r in recs]).astype('u2')).planes(np.round([r[2] * 10 for r in recs]).astype('u2')).planes(np.array([r[4] for r in recs], 'u2')).add(np.array([r[3] for r in recs], 'u1'))
     pack_polys(p, shapely.transform(rg, lambda a: a - np.repeat(np.c_[ox, oz], shapely.get_num_coordinates(rg), axis=0)), .1, 0, 0)
-    print('special buildings', len(recs), 'bytes', p.write(f'{OUT}/special.bin'))
+    print('special buildings', len(recs), 'bytes', p.write(f'{OUT}/special.json'))
     normal = keep & ~special & ~replaced; print('buildings kept', normal.sum(), 'in metros', (normal & metro).sum(), flush=True)
     # ---- roads
     s = pq.read_table(f'{RAW}/ov_segment.parquet'); sgm = geoms(s); C = {'motorway': 1, 'trunk': 2, 'primary': 3, 'secondary': 4, 'tertiary': 5, 'residential': 6, 'unclassified': 6, 'living_street': 6, 'pedestrian': 7, 'service': 7, 'unknown': 8, 'track': 8}
@@ -237,8 +231,7 @@ def main():
         ap = [a_ for a_ in aprons if a_.intersects(box)]
         if ap: pack_polys(p, shapely.simplify(np.array(ap), 1.5), .5, ox, oz)
         else: p.add(np.zeros(0, 'u1')).add(np.zeros(0, 'u1')).add(np.zeros(0, 'u1'))
-        p.add(np.frombuffer(PHOTO[i, j], 'u1'))
-        return i, j, p.write(f'{OUT}/t/{i}_{j}.bin'), len(b), len(parts)
+        return i, j, p.write(f'{OUT}/t/{i}_{j}.json'), len(b), len(parts)
     for i, j, n_, nb, nr in map(tile, [(i, j) for j in range(NY) for i in range(NX)]): tot['bytes'] += n_; tot['b'] += nb; tot['r'] += nr; tot['max'] = max(tot['max'], n_)
     print('tiles', dict(tot), flush=True)
     # ---- meta

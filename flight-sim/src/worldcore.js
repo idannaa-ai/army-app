@@ -18,6 +18,9 @@ async function get(url, kind) {
     catch (e) { if (i >= 3) throw e; await new Promise(f => setTimeout(f, 500 * 2 ** i)); }
   }
 }
+async function unpack(url) {                                // {"z": base64 of a zlib stream}
+  const s = atob((await get(url, 'json')).z), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return inflate(a);
+}
 function sections(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset), n = dv.getUint32(0, true), out = [];
   let o = 4 + n * 4; o += (4 - o % 4) % 4;
@@ -42,7 +45,7 @@ export class WorldCore {
 
   async init(opt) {
     Object.assign(this, opt);                              // sun: [x,z] shadow metres per metre of height, night, texSize
-    const [h, s] = await Promise.all([get(this.base + 'heights.bin', 'arrayBuffer').then(inflate), get(this.base + 'special.bin', 'arrayBuffer').then(inflate)]);
+    const [h, s] = await Promise.all([unpack(this.base + 'heights.json'), unpack(this.base + 'special.json')]);
     const hs = sections(h); this.over = heights(hs[0], OW); this.far = heights(hs[1], 257);
     const p = sections(s), pos = new Int32Array(p[0].slice().buffer), g = polys(p[6], p[7], p[8], .1);
     this.sp = { n: g.n, off: g.off, xy: g.xy, pos, g: u16(p[1]), h: u16(p[2]), m: u16(p[3]), c: u16(p[4]), st: p[5] };
@@ -67,7 +70,8 @@ export class WorldCore {
     return p;
   }
   async load(i, j) {
-    const s = sections(await inflate(await get(`${this.base}t/${i}_${j}.bin`, 'arrayBuffer'))), img = await createImageBitmap(new Blob([s[14]], { type: 'image/webp' })), t = { i, j, img, ox: (i + .5) * T - HX, oz: (j + .5) * T - HZ };
+    const [b, img] = await Promise.all([unpack(`${this.base}t/${i}_${j}.json`), get(`${this.base}t/${i}_${j}.webp`, 'blob').then(b => createImageBitmap(b))]);
+    const s = sections(b), t = { i, j, img, ox: (i + .5) * T - HX, oz: (j + .5) * T - HZ };
     t.h = heights(s[0], 257);
     const g = polys(s[4], s[5], s[6], .2), H = u16(s[1]);
     t.b = { n: g.n, off: g.off, xy: g.xy, h: H, c: u16(s[2]), st: s[3], cx: new Float32Array(g.n), cz: new Float32Array(g.n), r: new Float32Array(g.n) };
