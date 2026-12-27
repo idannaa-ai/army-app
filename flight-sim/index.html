@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>טיסה מעל ישראל</title>
+<meta name="claude:search" content="סימולטור טיסה תלת־ממדי בדפדפן מעל ישראל, בנוי מצילומי לוויין, תבליט ובניינים אמיתיים. טסים ב-F-16 או בפייפר מעל תל אביב, ירושלים וחיפה, ממריאים, נוחתים ועוברים מסלולי טבעות. שליטה במגע בטלפון או במקלדת. Flight simulator game, Israel, satellite map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f3550"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;700&family=Rubik:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body class="loading">
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+
+<section id="fly" aria-label="שליטה במטוס">
+  <div id="lookZone"></div><div id="stickZone"><div id="stick"><i id="knob"></i></div></div>
+  <div id="throttle" aria-label="מצערת"><div id="thrFill"></div><div id="ab">מבער</div><div id="lever"></div><span>מצערת</span></div>
+  <div class="side">
+    <button id="btnGear" data-act="gear"><svg viewBox="0 0 24 24"><path d="M12 3v9M8 12h8"/><circle cx="8" cy="17" r="3.2"/><circle cx="16" cy="17" r="3.2"/></svg>גלגלים</button>
+    <button id="btnFlap" data-act="flaps"><svg viewBox="0 0 24 24"><path d="M2 10c5-4 10-4 14-1l-1 3H3zM17 10l5 6"/></svg>מדפים</button>
+    <button id="brake"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v6M12 16v.5"/></svg>בלם</button>
+  </div>
+  <canvas id="mini" width="192" height="192" role="button" aria-label="פתיחת מפה"></canvas>
+  <div class="top">
+    <button id="btnBird" data-act="bird"><svg viewBox="0 0 24 24"><path d="M2 9c4-3 8-2 10 3 2-5 6-6 10-3-4 0-6 2-7 5l-3 4-3-4C8 11 6 9 2 9z"/></svg>מעוף ציפור</button>
+    <button data-act="camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/></svg>מצלמה</button>
+    <button data-act="pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>עצירה</button>
+  </div>
+  <div id="info"></div><div id="wait" hidden>טוען את האזור…</div>
+</section>
+
+<main id="menu">
+  <h1>טיסה מעל ישראל</h1>
+  <div class="opts">
+    <div class="seg big" role="group" aria-label="מטוס"><button data-set="plane:cub"><b>פייפר סופר קאב</b><span>איטי, סלחני ונמוך</span></button><button data-set="plane:f16"><b>F-16 סופה</b><span>מבער אחורי ומהירות על־קולית</span></button></div>
+    <div class="row"><h2>איפה</h2><div class="seg"><button data-set="place:tlv">תל אביב</button><button data-set="place:jlm">ירושלים</button><button data-set="place:hfa">חיפה</button></div></div>
+    <div class="row"><h2>מה עושים</h2><div class="seg"><button data-set="mode:free">טיסה חופשית</button><button data-set="mode:rings">טבעות</button><button data-set="mode:landing">נחיתה</button></div></div>
+    <div class="row" id="rowFrom"><h2>מתחילים</h2><div class="seg"><button data-set="from:air">באוויר</button><button data-set="from:runway">על המסלול</button></div></div>
+    <div class="row"><h2>מתי</h2><div class="seg"><button data-set="time:noon">צהריים</button><button data-set="time:sunset">שקיעה</button><button data-set="time:night">לילה</button></div></div>
+  </div>
+  <div class="foot"><button id="go">לטיסה</button><button id="setBtn" class="ghost">הגדרות</button><button id="credBtn" class="ghost">מקורות</button><p id="best"></p></div>
+</main>
+
+<section id="pause" class="sheet"><h2>הטיסה בעצירה</h2><button id="resume" class="main">להמשיך</button><button class="again">מהתחלה</button><button id="setBtn2">הגדרות</button><button class="home">לתפריט</button></section>
+<section id="over" class="sheet"><h2 id="ovT"></h2><div id="ovR"></div><button class="again main">שוב</button><button class="home">לתפריט</button></section>
+<section id="mapBox"><canvas id="bigMap"></canvas><div class="mapBar"><button id="mapClose">חזרה לטיסה</button><span>נוגעים במפה כדי לבחור נקודה</span><button id="mapGo" class="main" disabled>לטוס משם</button></div></section>
+
+<dialog id="settings"><h2>הגדרות</h2>
+  <div class="row"><h3>איכות גרפיקה</h3><div class="seg"><button data-set="quality:low">מהירה</button><button data-set="quality:medium">מאוזנת</button><button data-set="quality:high">גבוהה</button></div></div>
+  <button class="tog" role="switch" data-tog="assist"><b>עוזר טיסה</b><span>שומר גובה בפניות ומיישר כנפיים</span></button>
+  <button class="tog" role="switch" data-tog="auto"><b>מעוף ציפור אוטומטי</b><span>בטיסה יציבה המצלמה עולה למעלה לכמה שניות</span></button>
+  <button class="tog" role="switch" data-tog="labels"><b>שמות על המפה</b><span>ערים ומגדלים</span></button>
+  <button class="tog" role="switch" data-tog="invert"><b>היפוך סטיק</b><span>דחיפה למעלה מרימה את האף</span></button>
+  <button class="tog" role="switch" data-tog="tilt"><b>הטיית הטלפון</b><span>מטים את המכשיר במקום להזיז סטיק</span></button><p id="tiltNote" hidden>הדפדפן או האתר המארח חוסמים את חיישן התנועה, אז ממשיכים עם הסטיק.</p>
+  <button class="tog" role="switch" data-tog="sound"><b>צליל</b><span>מנוע, רוח והתראות</span></button>
+  <p class="keys">במקלדת: חצים לסטיק, Shift ו-Z למצערת, V למעוף ציפור, C למצלמה, G לגלגלים, F למדפים, B לבלם, M למפה.</p><button data-close class="main">סגירה</button></dialog>
+<dialog id="credits"><h2>מקורות הנתונים</h2>
+  <ul><li>צילום הלוויין: Copernicus Sentinel-2, 4 באפריל 2024, 10 מ׳ לפיקסל.</li><li>הגובה: Copernicus DEM GLO-30, ‎© DLR e.V. 2010-2014 ו-‎© Airbus Defence and Space GmbH 2014-2018, מטעם האיחוד האירופי ו-ESA.</li><li>בניינים, כבישים ושמות: ‎© תורמי OpenStreetMap ו-Overture Maps Foundation, רישיון ODbL.</li><li>גובהי בניינים שאינם ידועים הוערכו בעזרת GlobalBuildingAtlas (TUM), לשימוש לא מסחרי, CC BY-NC 4.0.</li><li>שדות תעופה: OurAirports ו-OpenStreetMap. גרפיקה: three.js.</li></ul>
+  <p>מיקום הבניינים והמתאר שלהם אמיתיים. ברוב הבניינים הגובה הוא הערכה, והחזיתות מצוירות. המשחק לא מתאים לניווט אמיתי.</p><button data-close class="main">סגירה</button></dialog>
+
+<div id="load"><h1>טיסה מעל ישראל</h1><div class="track"><i id="bar"></i></div><p id="loadTxt">טוען צילומי לוויין, תבליט ומגדלים</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
