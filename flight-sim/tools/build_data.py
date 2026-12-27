@@ -6,7 +6,7 @@ usage: build_data.py RAW_DIR OUT_DIR
 World frame: UTM 36N metres, re-centred on (CX, CY). x = east, z = south, y = up.
 The region is 81.92 x 163.84 km, cut in 8 x 16 tiles of 10.24 km ("L2" tiles).
 """
-import sys, os, json, zlib, struct, collections
+import io, sys, os, json, zlib, struct, collections
 import concurrent.futures as cf
 import numpy as np, shapely
 import pyarrow.parquet as pq
@@ -105,7 +105,13 @@ def imagery(sea20, cov20):
     with cf.ThreadPoolExecutor(4) as ex: list(ex.map(strip, range(NY)))
     return out, water
 
-def save(a, p, q): Image.fromarray(a).save(p, 'WEBP', quality=q, method=5); return os.path.getsize(p)
+def webp(a, q): b = io.BytesIO(); Image.fromarray(a).save(b, 'WEBP', quality=q, method=5); return b.getvalue()
+def save(a, p, q):
+    b = webp(a, q)
+    if isinstance(p, tuple): PHOTO[p] = b                 # travels inside the tile's own .bin
+    else: open(p, 'wb').write(b)
+    return len(b)
+PHOTO = {}
 
 # ---------------------------------------------------------------- packing helpers
 class Pack:
@@ -141,7 +147,7 @@ def main():
     # ---- imagery pyramid
     jobs = []
     for j in range(NY):
-        for i in range(NX): jobs.append((img[j * 1024:j * 1024 + 1024, i * 1024:i * 1024 + 1024], f'{OUT}/t/{i}_{j}.webp', 70))
+        for i in range(NX): jobs.append((img[j * 1024:j * 1024 + 1024, i * 1024:i * 1024 + 1024], (i, j), 70))
     den = cov[:-1, :-1].reshape(NY * 128, 4, NX * 128, 4).mean((1, 3)); den = np.clip(nd.gaussian_filter(den, .7) * 3.2, 0, 1) ** .7
     jobs.append(((den * 255).astype('u1'), f'{OUT}/img/lights.webp', 80))
     half = (img.reshape(NY * 512, 2, NX * 512, 2, 3).mean((1, 3)) + .5).astype('u1')
@@ -231,6 +237,7 @@ def main():
         ap = [a_ for a_ in aprons if a_.intersects(box)]
         if ap: pack_polys(p, shapely.simplify(np.array(ap), 1.5), .5, ox, oz)
         else: p.add(np.zeros(0, 'u1')).add(np.zeros(0, 'u1')).add(np.zeros(0, 'u1'))
+        p.add(np.frombuffer(PHOTO[i, j], 'u1'))
         return i, j, p.write(f'{OUT}/t/{i}_{j}.bin'), len(b), len(parts)
     for i, j, n_, nb, nr in map(tile, [(i, j) for j in range(NY) for i in range(NX)]): tot['bytes'] += n_; tot['b'] += nb; tot['r'] += nr; tot['max'] = max(tot['max'], n_)
     print('tiles', dict(tot), flush=True)

@@ -67,8 +67,7 @@ export class WorldCore {
     return p;
   }
   async load(i, j) {
-    const [b, img] = await Promise.all([get(`${this.base}t/${i}_${j}.bin`, 'arrayBuffer').then(inflate), get(`${this.base}t/${i}_${j}.webp`, 'blob').then(b => createImageBitmap(b))]);
-    const s = sections(b), t = { i, j, img, ox: (i + .5) * T - HX, oz: (j + .5) * T - HZ };
+    const s = sections(await inflate(await get(`${this.base}t/${i}_${j}.bin`, 'arrayBuffer'))), img = await createImageBitmap(new Blob([s[14]], { type: 'image/webp' })), t = { i, j, img, ox: (i + .5) * T - HX, oz: (j + .5) * T - HZ };
     t.h = heights(s[0], 257);
     const g = polys(s[4], s[5], s[6], .2), H = u16(s[1]);
     t.b = { n: g.n, off: g.off, xy: g.xy, h: H, c: u16(s[2]), st: s[3], cx: new Float32Array(g.n), cz: new Float32Array(g.n), r: new Float32Array(g.n) };

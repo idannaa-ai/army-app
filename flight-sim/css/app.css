@@ -38,6 +38,7 @@ body.menu:not(.loading) #menu{display:flex}
 .seg [aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600}
 .big button{min-height:64px;padding:8px 12px;text-align:start}.big b{display:block;font-weight:800;font-size:18px}.big span{font-size:13px;opacity:.85}
 .foot{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+claude-share{--claude-color:#fff;--claude-background:transparent;--claude-height:40px;--claude-font-family:Rubik,sans-serif}
 #go,.main{background:var(--mag);color:#fff;font-weight:800;border-radius:12px;min-height:50px;padding:0 30px;font-size:20px}#go:active,.main:active{filter:brightness(1.15)}
 .ghost{min-height:44px;padding:0 8px;text-decoration:underline;text-underline-offset:4px;font-size:15px}
 #best{flex-basis:100%;font-size:14px;color:var(--sand);min-height:20px}
